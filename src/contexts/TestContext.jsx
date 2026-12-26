@@ -1,5 +1,5 @@
 import { createContext, useContext, useState, useEffect } from "react";
-import { db } from "../services/firebase";
+import { db, auth } from "../services/firebase";
 import {
   collection,
   addDoc,
@@ -366,15 +366,18 @@ export const TestProvider = ({ children }) => {
   const finishTest = async () => {
     if (!currentTest) return;
 
-    let savedUser = null;
-    try {
-      const u = localStorage.getItem("app_current_user");
-      if (u) savedUser = JSON.parse(u);
-    } catch (e) {}
+    const fbUser = auth.currentUser;
+    const savedUser = fbUser
+      ? {
+          uid: fbUser.uid,
+          username: fbUser.displayName,
+          email: fbUser.email,
+          avatar: fbUser.photoURL,
+        }
+      : null;
 
     const studentName =
       savedUser?.username ||
-      savedUser?.firstName ||
       savedUser?.email ||
       "Mehmon O'quvchi";
 
@@ -400,6 +403,7 @@ export const TestProvider = ({ children }) => {
       `Matematika (${currentTest.difficulty || "Oson"})`;
 
     const resultPayload = {
+      uid: savedUser?.uid || "",
       studentName,
       studentEmail: savedUser?.email || "",
       studentAvatar: savedUser?.avatar || "",

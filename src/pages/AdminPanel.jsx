@@ -32,11 +32,13 @@ import {
   FiAlertTriangle,
 } from "react-icons/fi";
 import { motion, AnimatePresence } from "framer-motion";
-<<<<<<< HEAD
-import { extractQuestionFromImage } from "./aiOcr";
-=======
-import { extractQuestionFromImage } from "./Aiocr";
->>>>>>> 8ce8ad3 (Create a anticheat)
+import {
+  extractQuestionFromImage,
+  extractQuestionsFromImage,
+  extractQuestionsFromText,
+} from "./Aiocr";
+import { extractTextFromDocx } from "./DocxParser";
+
 import CheatingReports, { useActiveCheatingCount } from "./CheatingReports";
 import "../styles/AdminPanel.css";
 
@@ -164,6 +166,113 @@ const AdminPanel = () => {
       setIsOcrLoading(false);
     }
   };
+
+  // --- Ko'p savolli rasm yoki Word fayldan avtomatik yuklash ---
+  const [bulkQuestions, setBulkQuestions] = useState([]);
+  const [isBulkLoading, setIsBulkLoading] = useState(false);
+  const [isBulkSaving, setIsBulkSaving] = useState(false);
+  const docxInputRef = useRef(null);
+
+  const toBulkQuestions = (rawList) =>
+    rawList.map((item) => ({
+      id: Math.random().toString(36).slice(2),
+      question: item.question,
+      options: item.options.map((text, i) => ({
+        id: Math.random().toString(36).slice(2),
+        text,
+        isCorrect: item.correctIndex === i,
+      })),
+    }));
+
+  const handleBulkFromImage = async () => {
+    if (!formData.imageUrl) return;
+    setIsBulkLoading(true);
+    setMessage("");
+    try {
+      const list = await extractQuestionsFromImage(formData.imageUrl);
+      setBulkQuestions(toBulkQuestions(list));
+      setMessage(
+        `AI rasmdan ${list.length} ta savol topdi. Har birining to'g'ri javobini tekshirib, "Hammasini saqlash" tugmasini bosing!`
+      );
+    } catch (err) {
+      setMessage("AI xatosi: " + err.message);
+    } finally {
+      setIsBulkLoading(false);
+    }
+  };
+
+  const handleDocxUpload = async (e) => {
+    const file = e.target.files[0];
+    e.target.value = "";
+    if (!file) return;
+    if (!file.name.toLowerCase().endsWith(".docx")) {
+      alert("Iltimos, faqat .docx (Word) faylini tanlang!");
+      return;
+    }
+    setIsBulkLoading(true);
+    setMessage("");
+    try {
+      const text = await extractTextFromDocx(file);
+      const list = await extractQuestionsFromText(text);
+      setBulkQuestions(toBulkQuestions(list));
+      setMessage(
+        `AI Word fayldan ${list.length} ta savol topdi. Har birining to'g'ri javobini tekshirib, "Hammasini saqlash" tugmasini bosing!`
+      );
+    } catch (err) {
+      setMessage("Xatolik: " + err.message);
+    } finally {
+      setIsBulkLoading(false);
+    }
+  };
+
+  const setBulkCorrectOption = (qId, optId) => {
+    setBulkQuestions((prev) =>
+      prev.map((q) =>
+        q.id === qId
+          ? { ...q, options: q.options.map((o) => ({ ...o, isCorrect: o.id === optId })) }
+          : q
+      )
+    );
+  };
+
+  const removeBulkQuestion = (qId) => {
+    setBulkQuestions((prev) => prev.filter((q) => q.id !== qId));
+  };
+
+  const handleSaveBulkQuestions = async () => {
+    const withoutCorrect = bulkQuestions.filter(
+      (q) => !q.options.some((o) => o.isCorrect)
+    );
+    if (withoutCorrect.length > 0) {
+      setMessage(
+        `Avval barcha savollarda to'g'ri javobni belgilang (${withoutCorrect.length} tasida belgilanmagan)!`
+      );
+      return;
+    }
+    setIsBulkSaving(true);
+    setMessage("");
+    try {
+      for (const q of bulkQuestions) {
+        const correct = q.options.find((o) => o.isCorrect);
+        await addTest({
+          testName: formData.testName.trim() || "Umumiy Test",
+          imageUrl: "",
+          question: q.question,
+          options: q.options,
+          correctAnswer: correct.text,
+          difficulty: "easy",
+        });
+      }
+      setMessage(`${bulkQuestions.length} ta savol muvaffaqiyatli qo'shildi!`);
+      setBulkQuestions([]);
+      setTimeout(() => setMessage(""), 3000);
+    } catch (err) {
+      setMessage("Saqlashda xatolik: " + (err.message || err));
+    } finally {
+      setIsBulkSaving(false);
+    }
+  };
+
   const [message, setMessage] = useState("");
   const [editingTest, setEditingTest] = useState(null);
   const [showTests, setShowTests] = useState(true);
@@ -902,6 +1011,26 @@ const AdminPanel = () => {
                         >
                           {isOcrLoading ? "⏳ AI o'qiyapti..." : "🤖 AI bilan matnga aylantirish"}
                         </button>
+                        <button
+                          type="button"
+                          onClick={handleBulkFromImage}
+                          disabled={isBulkLoading}
+                          title="Rasmda bir nechta savol bo'lsa (masalan, butun bir varaq), hammasini birdaniga ajratib oladi"
+                          style={{
+                            marginLeft: "8px",
+                            padding: "6px 14px",
+                            borderRadius: "8px",
+                            background: "linear-gradient(135deg, #f59e0b, #d97706)",
+                            color: "white",
+                            border: "none",
+                            fontWeight: "600",
+                            cursor: isBulkLoading ? "wait" : "pointer",
+                            fontSize: "0.85rem",
+                            opacity: isBulkLoading ? 0.7 : 1,
+                          }}
+                        >
+                          {isBulkLoading ? "⏳ AI o'qiyapti..." : "📑 Ko'p savolli rasmdan hammasini chiqarish"}
+                        </button>
                       </div>
                     </div>
                   ) : (
@@ -917,6 +1046,164 @@ const AdminPanel = () => {
                     />
                   )}
                 </motion.div>
+
+                {/* Word fayldan avtomatik yuklash */}
+                <motion.div
+                  className="form-group"
+                  initial={{ opacity: 0, y: 20 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ duration: 0.6, delay: 0.25 }}
+                >
+                  <label>
+                    <FiUploadCloud className="label-icon" />
+                    Word fayldan (.docx) ko'p savolni avtomatik yuklash
+                  </label>
+                  <input
+                    type="file"
+                    ref={docxInputRef}
+                    accept=".docx"
+                    onChange={handleDocxUpload}
+                    style={{ display: "none" }}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => docxInputRef.current && docxInputRef.current.click()}
+                    disabled={isBulkLoading}
+                    style={{
+                      display: "flex",
+                      alignItems: "center",
+                      gap: "8px",
+                      padding: "12px 20px",
+                      borderRadius: "14px",
+                      background: "linear-gradient(135deg, #0ea5e9, #0284c7)",
+                      color: "white",
+                      border: "none",
+                      fontWeight: "600",
+                      cursor: isBulkLoading ? "wait" : "pointer",
+                      boxShadow: "0 4px 12px rgba(14, 165, 233, 0.3)",
+                      opacity: isBulkLoading ? 0.7 : 1,
+                    }}
+                  >
+                    <FiUploadCloud size={18} />
+                    {isBulkLoading ? "⏳ AI o'qiyapti..." : "📄 Word (.docx) faylni yuklash"}
+                  </button>
+                </motion.div>
+
+                {/* Bulk savollarni ko'rib chiqish va saqlash */}
+                {bulkQuestions.length > 0 && (
+                  <motion.div
+                    className="form-group"
+                    initial={{ opacity: 0, y: 20 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    style={{
+                      background: "rgba(245, 158, 11, 0.08)",
+                      border: "1px solid rgba(245, 158, 11, 0.3)",
+                      borderRadius: "16px",
+                      padding: "16px",
+                    }}
+                  >
+                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "12px" }}>
+                      <strong style={{ fontSize: "1rem" }}>
+                        📑 AI aniqlagan savollar ({bulkQuestions.length} ta) — tekshiring va to'g'ri javobni belgilang
+                      </strong>
+                      <button
+                        type="button"
+                        onClick={() => setBulkQuestions([])}
+                        style={{
+                          padding: "4px 10px",
+                          borderRadius: "8px",
+                          background: "rgba(239, 68, 68, 0.15)",
+                          color: "#ef4444",
+                          border: "1px solid #ef4444",
+                          fontSize: "0.8rem",
+                          cursor: "pointer",
+                        }}
+                      >
+                        Bekor qilish
+                      </button>
+                    </div>
+
+                    <div style={{ display: "flex", flexDirection: "column", gap: "12px", maxHeight: "420px", overflowY: "auto" }}>
+                      {bulkQuestions.map((q, qi) => (
+                        <div
+                          key={q.id}
+                          style={{
+                            background: "rgba(255,255,255,0.04)",
+                            border: "1px solid rgba(255,255,255,0.12)",
+                            borderRadius: "12px",
+                            padding: "12px 14px",
+                          }}
+                        >
+                          <div style={{ display: "flex", justifyContent: "space-between", gap: "8px" }}>
+                            <div style={{ fontWeight: 600, marginBottom: "8px" }}>
+                              {qi + 1}. {q.question}
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => removeBulkQuestion(q.id)}
+                              title="Bu savolni ro'yxatdan olib tashlash"
+                              style={{
+                                background: "transparent",
+                                border: "none",
+                                color: "#ef4444",
+                                cursor: "pointer",
+                                fontSize: "1rem",
+                                flexShrink: 0,
+                              }}
+                            >
+                              <FiTrash2 />
+                            </button>
+                          </div>
+                          <div style={{ display: "flex", flexDirection: "column", gap: "6px" }}>
+                            {q.options.map((o) => (
+                              <label
+                                key={o.id}
+                                style={{
+                                  display: "flex",
+                                  alignItems: "center",
+                                  gap: "8px",
+                                  fontSize: "0.9rem",
+                                  color: o.isCorrect ? "#10b981" : "inherit",
+                                  cursor: "pointer",
+                                }}
+                              >
+                                <input
+                                  type="radio"
+                                  name={`bulk-correct-${q.id}`}
+                                  checked={o.isCorrect}
+                                  onChange={() => setBulkCorrectOption(q.id, o.id)}
+                                />
+                                {o.text}
+                              </label>
+                            ))}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={handleSaveBulkQuestions}
+                      disabled={isBulkSaving}
+                      style={{
+                        marginTop: "14px",
+                        width: "100%",
+                        padding: "12px",
+                        borderRadius: "14px",
+                        background: "linear-gradient(135deg, #10b981, #059669)",
+                        color: "white",
+                        border: "none",
+                        fontWeight: 700,
+                        cursor: isBulkSaving ? "wait" : "pointer",
+                        opacity: isBulkSaving ? 0.7 : 1,
+                      }}
+                    >
+                      {isBulkSaving
+                        ? "⏳ Saqlanmoqda..."
+                        : `✅ Hammasini saqlash (${bulkQuestions.length} ta savol — "${formData.testName}" mavzusiga)`}
+                    </button>
+                  </motion.div>
+                )}
 
                 {/* Question Input */}
                 <motion.div

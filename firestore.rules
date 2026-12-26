@@ -1,0 +1,64 @@
+rules_version = '2';
+
+// Firestore xavfsizlik qoidalari.
+//
+// MUHIM: Ushbu fayl avtomatik joylashtirilmaydi (deploy qilinmaydi)!
+// Firebase Console > Firestore Database > Rules bo'limiga o'tib, shu fayl
+// matnini joylashtiring (yoki Firebase CLI o'rnatilgan bo'lsa:
+//   firebase deploy --only firestore:rules
+// ).
+//
+// Pastdagi ADMIN_EMAILS ro'yxatini src/contexts/AuthContext.jsx dagi
+// VITE_ADMIN_EMAILS (.env) qiymati bilan bir xil saqlang.
+
+function isSignedIn() {
+  return request.auth != null;
+}
+
+function isAdmin() {
+  return isSignedIn() &&
+    request.auth.token.email != null &&
+    request.auth.token.email.lower() in [
+      'admin@testapp.uz'
+      // Boshqa admin emaillarini shu yerga, vergul bilan qo'shing:
+      // , 'ikkinchi-admin@misol.com'
+    ];
+}
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Test savollari: hamma tizimga kirgan foydalanuvchi o'qiy oladi,
+    // faqat admin qo'sha/tahrirlay/o'chira oladi.
+    match /questions/{questionId} {
+      allow read: if isSignedIn();
+      allow write: if isAdmin();
+    }
+
+    // Test natijalari: o'quvchi faqat o'z natijasini yaratadi va o'qiydi,
+    // admin hammasini o'qiy va o'chira oladi.
+    match /test_results/{resultId} {
+      allow create: if isSignedIn() && request.resource.data.uid == request.auth.uid;
+      allow read: if isSignedIn() && (resource.data.uid == request.auth.uid || isAdmin());
+      allow update: if isAdmin();
+      allow delete: if isAdmin();
+    }
+
+    // Firibgarlik (anticheat) xabarlari: faqat egasi yaratadi,
+    // faqat admin o'qiy/yangilay/o'chira oladi (maxfiy ma'lumot).
+    match /cheatingReports/{reportId} {
+      allow create: if isSignedIn() && request.resource.data.uid == request.auth.uid;
+      allow read, update, delete: if isAdmin();
+    }
+
+    // Foydalanuvchi profili: faqat o'zi o'qiydi/yozadi.
+    match /users/{uid} {
+      allow read, write: if isSignedIn() && request.auth.uid == uid;
+    }
+
+    // Boshqa barcha hujjatlar: standart holda taqiqlangan.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

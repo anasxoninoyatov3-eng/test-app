@@ -11,15 +11,13 @@ import {
   FaExclamationCircle,
   FaTimes,
   FaUserShield,
-  FaKey,
   FaInfoCircle,
 } from "react-icons/fa";
 import "../styles/Auth.css";
 
 const Auth = ({ onClose }) => {
   const navigate = useNavigate();
-  const { loginUserWithNickname, loginAdmin, ADMIN_PASSWORD, USER_COMMON_PASSWORD } =
-    useAuth();
+  const { loginUserWithNickname, loginAdmin } = useAuth();
 
   const [activeTab, setActiveTab] = useState("user"); // 'user' | 'admin'
   const [loading, setLoading] = useState(false);
@@ -30,11 +28,10 @@ const Auth = ({ onClose }) => {
   // Form states
   const [userForm, setUserForm] = useState({
     nickname: "",
-    password: "",
   });
 
   const [adminForm, setAdminForm] = useState({
-    email: "admin@testapp.uz",
+    email: "",
     password: "",
   });
 
@@ -59,17 +56,10 @@ const Auth = ({ onClose }) => {
       setError("Iltimos, Nickname (Taxallus) kiriting!");
       return;
     }
-    if (!userForm.password) {
-      setError("Foydalanuvchilar uchun maxsus parolni kiriting!");
-      return;
-    }
 
     setLoading(true);
     try {
-      await loginUserWithNickname({
-        nickname: userForm.nickname,
-        password: userForm.password,
-      });
+      await loginUserWithNickname({ nickname: userForm.nickname });
       handleAuthSuccess(false);
     } catch (err) {
       setError(err.message);
@@ -83,8 +73,8 @@ const Auth = ({ onClose }) => {
     setError("");
     setSuccess("");
 
-    if (!adminForm.password) {
-      setError("Admin panelining shifrlangan maxsus parolini kiriting!");
+    if (!adminForm.email.trim() || !adminForm.password) {
+      setError("Admin email va parolini kiriting!");
       return;
     }
 
@@ -197,33 +187,6 @@ const Auth = ({ onClose }) => {
                 </div>
               </div>
 
-              <div className="input-group">
-                <label>Parol</label>
-                <div className="input-wrapper">
-                  <FaKey className="input-icon" />
-                  <input
-                    type={showPassword ? "text" : "password"}
-                    placeholder="Parolni kiriting..."
-                    value={userForm.password}
-                    onChange={(e) =>
-                      setUserForm({ ...userForm, password: e.target.value })
-                    }
-                    disabled={loading}
-                    autoComplete="current-password"
-                  />
-                  <button
-                    type="button"
-                    className="eye-btn"
-                    onClick={() => setShowPassword(!showPassword)}
-                    tabIndex="-1"
-                  >
-                    {showPassword ? <FaEyeSlash /> : <FaEye />}
-                  </button>
-                </div>
-              </div>
-
-
-
               <motion.button
                 type="submit"
                 className="submit-btn"
@@ -244,8 +207,8 @@ const Auth = ({ onClose }) => {
                 <div className="input-wrapper">
                   <FaUserShield className="input-icon" />
                   <input
-                    type="text"
-                    placeholder="admin@testapp.uz"
+                    type="email"
+                    placeholder="admin@email.com"
                     value={adminForm.email}
                     onChange={(e) =>
                       setAdminForm({ ...adminForm, email: e.target.value })
