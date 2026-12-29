@@ -11,7 +11,7 @@ import {
   enterFullscreen,
   exitFullscreen,
   isFullscreenSupported,
-} from "./useAntiCheat";
+} from "./Useanticheat";
 
 import "../styles/TestPage.css";
 
