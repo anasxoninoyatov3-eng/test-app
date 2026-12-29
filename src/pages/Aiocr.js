@@ -1,9 +1,11 @@
 // Rasmdagi test savolini AI orqali matnga aylantiradi.
 // .env fayl (Vite):
 //   VITE_GEMINI_API_KEY=...
-//   VITE_GEMINI_MODEL=gemini-2.5-flash   (ixtiyoriy)
+//   VITE_GEMINI_MODEL=gemini-3.5-flash-lite   (ixtiyoriy)
+// Eslatma: "gemini-2.5-flash" eski kalitlarda ishlagan, lekin yangi API
+// kalitlar/loyihalar uchun Google tomonidan to'xtatilgan (404 NOT_FOUND).
 const API_KEY = import.meta.env.VITE_GEMINI_API_KEY;
-const MODEL = import.meta.env.VITE_GEMINI_MODEL || "gemini-2.5-flash";
+const MODEL = import.meta.env.VITE_GEMINI_MODEL || "gemini-3.5-flash-lite";
 
 const PROMPT = `Bu rasmda test savoli va javob variantlari bor.
 Vazifang: rasmdagi matnni AYNAN o'qib chiqarish.

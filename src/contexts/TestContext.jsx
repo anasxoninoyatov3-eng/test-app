@@ -1,5 +1,6 @@
 import { createContext, useContext, useState, useEffect } from "react";
 import { db, auth } from "../services/firebase";
+import { onAuthStateChanged } from "firebase/auth";
 import {
   collection,
   addDoc,
@@ -32,66 +33,74 @@ export const TestProvider = ({ children }) => {
   const [isLoadingTests, setIsLoadingTests] = useState(true);
   const [firestoreError, setFirestoreError] = useState(null);
 
-  // Real-time Firestore listener — questions
+  // Firestore listeners. Kirish holati o'zgarganda qayta ulanadi: qoidalar
+  // tizimga kirmaganlarga o'qishni taqiqlaydi va rad etilgan listener o'zi tiklanmaydi.
   useEffect(() => {
-    setIsLoadingTests(true);
-    const testsRef = collection(db, "questions");
+    let unsubscribers = [];
+    const stop = () => {
+      unsubscribers.forEach((u) => u());
+      unsubscribers = [];
+    };
 
-    const unsubscribe = onSnapshot(
-      testsRef,
-      (snapshot) => {
-        const grouped = { easy: [], medium: [], hard: [] };
-        const flatList = [];
-        snapshot.docs.forEach((d) => {
-          const data = { id: d.id, ...d.data() };
-          const diff = ["easy", "medium", "hard"].includes(data.difficulty)
-            ? data.difficulty
-            : "easy";
-
-          // Ensure default isActive flag is set to true if not specified
-          if (data.isActive === undefined) {
-            data.isActive = true;
-          }
-
-          grouped[diff].push(data);
-          flatList.push(data);
-        });
-        setTests(grouped);
-        setAllTests(flatList);
-        setFirestoreError(null);
+    const unsubscribeAuth = onAuthStateChanged(auth, (user) => {
+      stop();
+      if (!user) {
+        setTests({ easy: [], medium: [], hard: [] });
+        setAllTests([]);
+        setStudentResults([]);
         setIsLoadingTests(false);
-      },
-      (error) => {
-        console.error("Firestore questions onSnapshot xatolik:", error.code, error.message);
-        setFirestoreError(error.code);
-        setIsLoadingTests(false);
+        return;
       }
-    );
+      setIsLoadingTests(true);
+      const testsRef = collection(db, "questions");
 
-    return () => unsubscribe();
-  }, []);
+      const unsubscribeQuestions = onSnapshot(
+        testsRef,
+        (snapshot) => {
+          const grouped = { easy: [], medium: [], hard: [] };
+          const flatList = [];
+          snapshot.docs.forEach((d) => {
+            const data = { id: d.id, ...d.data() };
+            const diff = ["easy", "medium", "hard"].includes(data.difficulty)
+              ? data.difficulty
+              : "easy";
 
-  // Real-time Firestore listener — student test_results
-  useEffect(() => {
-    const resultsRef = collection(db, "test_results");
-    const q = query(resultsRef, orderBy("createdAt", "desc"));
+            // Ensure default isActive flag is set to true if not specified
+            if (data.isActive === undefined) {
+              data.isActive = true;
+            }
 
-    const unsubscribe = onSnapshot(
-      q,
-      (snapshot) => {
-        const list = snapshot.docs.map((d) => ({ id: d.id, ...d.data() }));
-        setStudentResults(list);
-      },
-      (error) => {
-        // Fallback without orderBy if index is missing
-        onSnapshot(resultsRef, (snap) => {
-          const list = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
-          setStudentResults(list);
-        });
-      }
-    );
+            grouped[diff].push(data);
+            flatList.push(data);
+          });
+          setTests(grouped);
+          setAllTests(flatList);
+          setFirestoreError(null);
+          setIsLoadingTests(false);
+        },
+        (error) => {
+          console.error("Firestore questions onSnapshot xatolik:", error.code, error.message);
+          setFirestoreError(error.code);
+          setIsLoadingTests(false);
+        }
+      );
 
-    return () => unsubscribe();
+      // Natijalarni faqat admin o'qiy oladi; o'quvchida rad etilishi kutilgan holat.
+      const unsubscribeResults = onSnapshot(
+        query(collection(db, "test_results"), orderBy("createdAt", "desc")),
+        (snapshot) => {
+          setStudentResults(snapshot.docs.map((d) => ({ id: d.id, ...d.data() })));
+        },
+        () => setStudentResults([])
+      );
+
+      unsubscribers = [unsubscribeQuestions, unsubscribeResults];
+    });
+
+    return () => {
+      unsubscribeAuth();
+      stop();
+    };
   }, []);
 
   // Add test — directly saves to Firestore with default isActive: true

@@ -11,22 +11,22 @@ rules_version = '2';
 // Pastdagi ADMIN_EMAILS ro'yxatini src/contexts/AuthContext.jsx dagi
 // VITE_ADMIN_EMAILS (.env) qiymati bilan bir xil saqlang.
 
-function isSignedIn() {
-  return request.auth != null;
-}
-
-function isAdmin() {
-  return isSignedIn() &&
-    request.auth.token.email != null &&
-    request.auth.token.email.lower() in [
-      'admin@testapp.uz'
-      // Boshqa admin emaillarini shu yerga, vergul bilan qo'shing:
-      // , 'ikkinchi-admin@misol.com'
-    ];
-}
-
 service cloud.firestore {
   match /databases/{database}/documents {
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isAdmin() {
+      return isSignedIn() &&
+        request.auth.token.email != null &&
+        request.auth.token.email.lower() in [
+          'admin@testapp.uz'
+          // Boshqa admin emaillarini shu yerga, vergul bilan qo'shing:
+          // , 'ikkinchi-admin@misol.com'
+        ];
+    }
 
     // Test savollari: hamma tizimga kirgan foydalanuvchi o'qiy oladi,
     // faqat admin qo'sha/tahrirlay/o'chira oladi.
@@ -45,10 +45,12 @@ service cloud.firestore {
     }
 
     // Firibgarlik (anticheat) xabarlari: faqat egasi yaratadi,
-    // faqat admin o'qiy/yangilay/o'chira oladi (maxfiy ma'lumot).
+    // egasi faqat o'qiydi, admin yangilaydi/o'chiradi.
     match /cheatingReports/{reportId} {
       allow create: if isSignedIn() && request.resource.data.uid == request.auth.uid;
-      allow read, update, delete: if isAdmin();
+      // O'quvchi o'z blok holatini o'qiy olishi kerak (TestPage).
+      allow read: if isSignedIn() && (resource.data.uid == request.auth.uid || isAdmin());
+      allow update, delete: if isAdmin();
     }
 
     // Foydalanuvchi profili: faqat o'zi o'qiydi/yozadi.
